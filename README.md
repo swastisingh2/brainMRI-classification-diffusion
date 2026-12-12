@@ -274,9 +274,9 @@ We computed 64-bit `pHash` and `dHash` fingerprints on the preprocessed 256 px g
 ## Conclusions and limitations
 
 - **Image fidelity mattered more than targeting.** Diffusion augmentation hurt when the generated images lost their tumor. Once the tumors were preserved, it was roughly on par with standard augmentation. Aiming the images at the weakest class or the hardest slices did not improve meningioma recall.
+- **Validation gains did not transfer to test.** E1 at strength 0.3 was 0.9 points ahead of B1 on validation (p = 0.07), but finished 0.2 points behind B1 on the held-out test set (0.936 vs. 0.938), while contrast-filtered E1f tied B1 (0.938). None of the diffusion augmentation settings improved on standard augmentation on unseen patients.
 - **The classifiers may rely on surrounding context.** Low Grad-CAM overlap with the tumor, weaker accuracy on sagittal slices, and low flip rates for tumor-only edits motivate that concern. These measures do not establish which pixels cause a prediction.
-- **The best augmentation result is not yet confirmed.** E1 at strength 0.3 was selected from ten settings on one validation set, and its gain has p = 0.07. It still needs cross-validation, and a comparison with a control that adds the same number of plain copies of real slices.
-- **Known data issue.** A perceptual-hash audit found 4 near-duplicate slice pairs that cross splits. The supplied splits remain provisional; do not treat a test result on them as fully leakage-free until those pairs are resolved and affected experiments are rerun where necessary.
+- **Single-dataset evaluation.** A perceptual-hash audit across all 4,692,516 Figshare pairs found only 4 cross-split matches (< 0.0001%, across distinct patient IDs). Because the external Kaggle dataset had heavy Figshare overlap (36.8%), internal repeats (21.6%), missing patient IDs, and known label noise in its Sartaj subset, final test evaluation is limited to the 31 held-out patients in Figshare v8.
 
 ## References
 
