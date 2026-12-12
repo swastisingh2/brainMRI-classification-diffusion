@@ -9,3 +9,5 @@ matplotlib
 tqdm
 pyyaml
 scipy
+torchmetrics[image]  # FID / KID in scripts/synthetic_quality.py
+imagehash            # perceptual hashes in scripts/audit_duplicates.py

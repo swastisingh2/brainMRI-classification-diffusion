@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import csv
 try:
-    import fcntl
+    import fcntl  # Linux / macOS file locking
 except ImportError:
     fcntl = None
+try:
+    import msvcrt  # Windows file locking, used when fcntl is unavailable
+except ImportError:
+    msvcrt = None
 import os
 import random
 import subprocess
 from pathlib import Path
-import msvcrt
 
 import numpy as np
 import torch
