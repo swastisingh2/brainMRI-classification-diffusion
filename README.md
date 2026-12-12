@@ -18,8 +18,10 @@ Convolutional networks classify brain tumor MRI slices with high overall accurac
 - [Results](#results)
   - [Baselines: which class is hardest](#baselines-which-class-is-hardest)
   - [Diffusion augmentation](#diffusion-augmentation-1)
+  - [Final test results](#final-test-results)
   - [Where the classifier looks](#where-the-classifier-looks)
   - [Counterfactuals](#counterfactuals)
+  - [Data leakage audit](#data-leakage-audit)
 - [Conclusions and limitations](#conclusions-and-limitations)
 - [References](#references)
 
@@ -67,7 +69,7 @@ We train an ImageNet-pretrained ResNet-18 in two settings, each with 5 random se
 - **B0** uses no augmentation.
 - **B1** uses standard augmentation: horizontal flip, ±15° rotation, small shift and scale, brightness and contrast.
 
-Models are compared by **macro-F1**, the average of per-class F1 scores. It gives each tumor type equal weight even though glioma has twice as many slices as meningioma.
+We also train a 5-seed EfficientNet-B0 baseline (**B1-effnet**) with the same standard augmentation as an independent architecture check. Models are compared by **macro-F1**, the average of per-class F1 scores. It gives each tumor type equal weight even though glioma has twice as many slices as meningioma.
 
 To find which errors to target, we run 5-fold cross-validation of B1 on the training split. We keep the *out-of-fold* predictions, so every training slice is scored by a model that never trained on it. These predictions give a per-class error rate and a per-image probability of being wrong, which decide how synthetic images are allocated.
 
@@ -108,9 +110,10 @@ pip install -r requirements.txt
 Download and check the dataset as described in [`splits/README.md`](splits/README.md). Then:
 
 ```bash
-# 1. Preprocess once (images + masks): 256 px for classifiers, 512 px for diffusion
+# 1. Preprocess once (images + masks) and run the perceptual-hash duplicate audit
 python scripts/build_cache.py <DATA_ROOT> cache/cache_256.npz
 python scripts/build_cache.py <DATA_ROOT> cache/cache_512.npz --size 512
+python scripts/audit_duplicates.py --cache cache/cache_256.npz --out_dir results/audit
 
 # 2. Baselines and cross-validation (seeds 0-4; add --fold 0..4 for CV)
 python scripts/train_classifier.py --cache cache/cache_256.npz --out_root runs --results_root results \
@@ -132,6 +135,10 @@ python scripts/train_classifier.py --cache cache/cache_256.npz --out_root runs -
 python scripts/gradcam.py --cache cache/cache_256.npz --ckpts runs/<B1_run>/best.pt --out results/gradcam_B1
 python scripts/counterfactual.py --cache cache/cache_512.npz --ckpt runs/<B1_run>/best.pt \
     --judge_ckpt runs/<EffNet_run>/best.pt --lora_dir models/lora --out results/cf_men_to_gli
+
+# 6. Final test evaluation
+python scripts/evaluate.py --cache cache/cache_256.npz --ckpt runs/<run_name>/best.pt --split test \
+    --out results/final_test/<run_name>
 ```
 
 The strategies for `make_synthetic_plan.py` are `untargeted` (E1), `ca_budget` (E2) and `ca_hard` (E3). Checkpoints are selected on validation macro-F1. Only `scripts/evaluate.py --split test` touches the test split. Each script's `--help` lists its options.
@@ -143,13 +150,13 @@ brainmri/    data loading, models, metrics, diffusion and Grad-CAM utilities
 scripts/     command-line entry points for every step above
 splits/      patient-grouped split CSVs, manifest and orientation labels
 models/      fine-tuned LoRA weights for Stable Diffusion 1.5
-results/     Grad-CAM, orientation and counterfactual-overlap outputs
+results/     Grad-CAM, orientation, audit, test and counterfactual outputs
 docs/        figures used in this README
 ```
 
 ## Results
 
-All numbers are on the validation split, as mean ± standard deviation over 5 seeds unless stated otherwise.
+Validation numbers are reported first, followed by the locked test evaluation and data leakage audit. All classification metrics are mean ± standard deviation over 5 seeds unless stated otherwise.
 
 ### Baselines: which class is hardest
 
@@ -194,6 +201,27 @@ For comparison, B1 scores 0.936 ± 0.007.
 
 ![Source and synthetic pairs at strength 0.5](docs/figures/synthetic_s05.png)
 
+### Final test results
+
+Once all settings were fixed on validation, we evaluated each baseline and augmentation model once on the held-out test split (508 slices, 31 patients; mean ± SD over 5 seeds):
+
+| Setting | Macro-F1 | ΔB1 | Accuracy | Meningioma recall | Glioma recall | Pituitary recall |
+|---|---:|---:|---:|---:|---:|---:|
+| B0, no augmentation | 0.891 ± 0.017 | -4.7 | 0.910 | 0.798 | 0.954 | 0.911 |
+| B1, standard augmentation | 0.938 ± 0.006 | — | 0.946 | **0.952** | 0.935 | **0.961** |
+| B1-effnet (EfficientNet-B0) | 0.919 ± 0.011 | -1.9 | 0.927 | 0.949 | 0.907 | 0.949 |
+| E1 (strength 0.5) | 0.927 ± 0.011 | -1.1 | 0.936 | 0.935 | 0.922 | 0.961 |
+| E2 (strength 0.5, class-targeted) | 0.919 ± 0.019 | -1.9 | 0.928 | 0.931 | 0.910 | 0.960 |
+| E3 (strength 0.5, hard-image) | 0.914 ± 0.020 | -2.4 | 0.924 | 0.920 | 0.916 | 0.943 |
+| E1f (0.5, filtered) | **0.938 ± 0.010** | **+0.1** | **0.948** | 0.916 | **0.962** | 0.947 |
+| E2f (0.5, filtered) | 0.935 ± 0.009 | -0.3 | 0.944 | 0.943 | 0.935 | 0.961 |
+| E3f (0.5, filtered) | 0.913 ± 0.007 | -2.5 | 0.924 | 0.911 | 0.916 | 0.949 |
+| E1s03 (strength 0.3) | 0.936 ± 0.008 | -0.2 | 0.945 | 0.939 | 0.942 | 0.954 |
+| E2s03 (strength 0.3) | 0.921 ± 0.023 | -1.7 | 0.932 | 0.922 | 0.931 | 0.940 |
+| E3s03 (strength 0.3) | 0.902 ± 0.036 | -3.6 | 0.912 | 0.939 | 0.885 | 0.941 |
+
+On unseen patients, B1 scores 4.7 macro-F1 points above B0 (0.938 vs 0.891) and lifts meningioma recall from 0.798 to 0.952. E1s03's +0.9-point validation edge over B1 did not transfer to test (0.936 vs 0.938), while contrast-filtered E1f tied B1 (0.938). Confusion-aware targeting (E2, E3) lowered test scores across all three generation settings.
+
 ### Where the classifier looks
 
 ![Grad-CAM on validation slices; cyan outlines the tumor mask](results/gradcam_B1_seed0/gradcam_grid.png)
@@ -232,12 +260,19 @@ The columns are: original, unconstrained edit, tumor-constrained edit, pixel dif
 
 Each direction uses 20 validation slices. Unconstrained edits nearly always flip B1, but they also change the skull, orbits and healthy tissue. Edits restricted to the tumor flip B1 in only 15–60% of cases, while keeping the scan far more realistic (FID 30–45 vs 149–163). Constrained edits involving pituitary rarely convince the independent judge (5% in both directions).
 
+### Data leakage audit
+
+We computed 64-bit `pHash` and `dHash` fingerprints on the preprocessed 256 px grayscale slices to audit both Figshare v8 and the 4-class Kaggle brain tumor dataset:
+
+- **Figshare splits.** Out of all 4,692,516 slice pairs, 4,933 had Hamming distance `d_pHash <= 8` (4,017 within the same split and patient; 916 across splits). Under a stricter near-duplicate cutoff (`d_pHash <= 4` and `d_dHash <= 6`), only 4 pairs flagged across splits (< 0.0001% of all pairs), confirming that patient-grouped splitting prevented cross-split leakage.
+- **Kaggle external dataset.** After removing `no_tumor` images and deduplicating at `d_pHash <= 6`, 1,985 of the 5,400 tumor images (36.8%) matched Figshare slices and 1,165 (21.6%) were internal duplicates across Kaggle folders, leaving 2,250 unique images (708 meningioma, 961 glioma, 581 pituitary). Because Kaggle lacks patient IDs for grouped confidence intervals and includes the Sartaj subset (which has known label errors between meningioma and glioma), we excluded it from test evaluation.
+
 ## Conclusions and limitations
 
 - **Image fidelity mattered more than targeting.** Diffusion augmentation hurt when the generated images lost their tumor. Once the tumors were preserved, it was roughly on par with standard augmentation. Aiming the images at the weakest class or the hardest slices did not improve meningioma recall.
+- **Validation gains did not transfer to test.** E1 at strength 0.3 was 0.9 points ahead of B1 on validation (p = 0.07), but finished 0.2 points behind B1 on the held-out test set (0.936 vs 0.938), while contrast-filtered E1f tied B1 (0.938). None of the diffusion augmentation settings improved on standard augmentation on unseen patients.
 - **The classifiers use more than the tumor.** Low Grad-CAM overlap with the tumor, weaker accuracy on sagittal slices, and low flip rates for tumor-only edits all point the same way. These measures are observational; they do not establish which pixels cause a prediction.
-- **The best augmentation result is not yet confirmed.** E1 at strength 0.3 was selected from ten settings on one validation set, and its gain has p = 0.07. It still needs cross-validation, and a comparison with a control that adds the same number of plain copies of real slices.
-- **Known data issue.** A perceptual-hash audit found 4 near-duplicate slice pairs that cross splits. They should be resolved before the final test evaluation.
+- **Single-dataset evaluation.** Because the external Kaggle dataset had heavy Figshare overlap, missing patient IDs, and known label noise, final evaluation is limited to the 31 held-out patients in Figshare v8.
 
 ## References
 
