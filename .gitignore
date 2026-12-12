@@ -4,11 +4,14 @@ runs/
 __pycache__/
 *.pt
 *.pth
+*.mat
 logs/
 results/
 # Preprocessed caches and synthetic sets contain the MRI images themselves: never commit them.
 cache/
 synthetic/
 *.npz
+*.zip
+counterfactuals_khoa/
 CODE_VERSION
 .DS_Store

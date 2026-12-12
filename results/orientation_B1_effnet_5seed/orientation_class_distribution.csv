@@ -1,0 +1,5 @@
+class_name,n,axial_count,axial_share,coronal_count,coronal_share,sagittal_count,sagittal_share
+meningioma,66,18,0.2727,19,0.2879,29,0.4394
+glioma,153,54,0.3529,52,0.3399,47,0.3072
+pituitary,144,44,0.3056,52,0.3611,48,0.3333
+total,363,116,0.3196,123,0.3388,124,0.3416

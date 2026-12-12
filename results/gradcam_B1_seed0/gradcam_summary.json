@@ -1,0 +1,93 @@
+{
+  "split": "val",
+  "target_mode": "predicted",
+  "dilate_px": 0,
+  "top_frac": 0.1,
+  "n_ckpts": 1,
+  "summary": [
+    {
+      "group": "overall",
+      "n": 363,
+      "accuracy": 0.9366,
+      "mask_share_mean": 0.0335,
+      "mask_share_std": 0.0354,
+      "mask_share_ci95_lo": 0.0231,
+      "mask_share_ci95_hi": 0.0446,
+      "pointing_game_mean": 0.1129,
+      "pointing_game_ci95_lo": 0.0554,
+      "pointing_game_ci95_hi": 0.1807,
+      "iou_top10_mask_mean": 0.0901,
+      "iou_top10_mask_std": 0.1113
+    },
+    {
+      "group": "class:meningioma",
+      "n": 66,
+      "accuracy": 0.9545,
+      "mask_share_mean": 0.0304,
+      "mask_share_std": 0.0234,
+      "mask_share_ci95_lo": 0.0178,
+      "mask_share_ci95_hi": 0.0402,
+      "pointing_game_mean": 0.1515,
+      "pointing_game_ci95_lo": 0.037,
+      "pointing_game_ci95_hi": 0.2449,
+      "iou_top10_mask_mean": 0.0922,
+      "iou_top10_mask_std": 0.0742
+    },
+    {
+      "group": "class:glioma",
+      "n": 153,
+      "accuracy": 0.915,
+      "mask_share_mean": 0.0461,
+      "mask_share_std": 0.0447,
+      "mask_share_ci95_lo": 0.0271,
+      "mask_share_ci95_hi": 0.0691,
+      "pointing_game_mean": 0.1634,
+      "pointing_game_ci95_lo": 0.0444,
+      "pointing_game_ci95_hi": 0.3235,
+      "iou_top10_mask_mean": 0.1337,
+      "iou_top10_mask_std": 0.14
+    },
+    {
+      "group": "class:pituitary",
+      "n": 144,
+      "accuracy": 0.9514,
+      "mask_share_mean": 0.0215,
+      "mask_share_std": 0.0218,
+      "mask_share_ci95_lo": 0.0099,
+      "mask_share_ci95_hi": 0.0352,
+      "pointing_game_mean": 0.0417,
+      "pointing_game_ci95_lo": 0.0,
+      "pointing_game_ci95_hi": 0.076,
+      "iou_top10_mask_mean": 0.0429,
+      "iou_top10_mask_std": 0.0615
+    },
+    {
+      "group": "correct",
+      "n": 340,
+      "accuracy": 1.0,
+      "mask_share_mean": 0.0342,
+      "mask_share_std": 0.0361,
+      "mask_share_ci95_lo": 0.0227,
+      "mask_share_ci95_hi": 0.0474,
+      "pointing_game_mean": 0.1176,
+      "pointing_game_ci95_lo": 0.0594,
+      "pointing_game_ci95_hi": 0.1965,
+      "iou_top10_mask_mean": 0.0927,
+      "iou_top10_mask_std": 0.1134
+    },
+    {
+      "group": "incorrect",
+      "n": 23,
+      "accuracy": 0.0,
+      "mask_share_mean": 0.0228,
+      "mask_share_std": 0.0216,
+      "mask_share_ci95_lo": 0.0108,
+      "mask_share_ci95_hi": 0.0385,
+      "pointing_game_mean": 0.0435,
+      "pointing_game_ci95_lo": 0.0,
+      "pointing_game_ci95_hi": 0.125,
+      "iou_top10_mask_mean": 0.0515,
+      "iou_top10_mask_std": 0.064
+    }
+  ]
+}

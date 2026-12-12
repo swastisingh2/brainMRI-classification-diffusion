@@ -1,0 +1,22 @@
+{
+  "top_frac": 0.1,
+  "dilate_px": 0,
+  "summary": [
+    {
+      "mode": "constrained",
+      "n": 20,
+      "iou_gradcam_cf_mean": 0.0693,
+      "iou_gradcam_cf_std": 0.0597,
+      "iou_gradcam_mask_mean": 0.0746,
+      "iou_gradcam_mask_std": 0.0958,
+      "iou_cf_mask_mean": 0.1016,
+      "iou_cf_mask_std": 0.1004,
+      "gradcam_mask_share_mean": 0.0323,
+      "gradcam_mask_share_std": 0.0364,
+      "cf_diff_mask_share_mean": 0.0815,
+      "cf_diff_mask_share_std": 0.0765,
+      "spearman_gradcam_cf_mean": 0.2155,
+      "spearman_gradcam_cf_std": 0.0842
+    }
+  ]
+}

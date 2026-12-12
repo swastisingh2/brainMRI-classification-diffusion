@@ -1,0 +1,2 @@
+mode,n,iou_gradcam_cf_mean,iou_gradcam_cf_std,iou_gradcam_mask_mean,iou_gradcam_mask_std,iou_cf_mask_mean,iou_cf_mask_std,gradcam_mask_share_mean,gradcam_mask_share_std,cf_diff_mask_share_mean,cf_diff_mask_share_std,spearman_gradcam_cf_mean,spearman_gradcam_cf_std
+unconstrained,20,0.1362,0.0782,0.1006,0.0804,0.0477,0.0338,0.0337,0.0294,0.0407,0.0259,0.5533,0.1588
