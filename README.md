@@ -2,102 +2,102 @@
 
 Swasti Singh, Khoa Ngoc Le, Raymond Wang, Sivaganesh Balaganesh
 
-CNN classifiers reach high accuracy on brain tumor MRI, but the aggregate number hides which tumor types they confuse and what image evidence they use. We study both questions on the Figshare T1 contrast-enhanced dataset (3,064 slices, 233 patients, three classes: meningioma, glioma, pituitary):
+Convolutional networks classify brain tumor MRI slices with high overall accuracy. That single number can hide two problems: the model may keep confusing one tumor type with another, and it may base its decisions on parts of the image other than the tumor. This repository studies both problems. We use a diffusion model to generate extra training images aimed at the classifier's mistakes. We then use the same diffusion model to edit tumors and see what the classifier actually responds to.
 
-1. **Augmentation.** Does diffusion-generated data, aimed at the class and the images the classifier gets wrong, improve on standard augmentation?
-2. **Explanation.** If a diffusion model may only edit pixels inside the tumor mask, can it still flip the classifier's prediction? Or does the classifier depend on context outside the tumor?
+## Contents
 
-## Main findings
+- [Background](#background)
+- [Research questions](#research-questions)
+- [Data](#data)
+- [Method](#method)
+  - [Baseline classifiers and error analysis](#baseline-classifiers-and-error-analysis)
+  - [Diffusion augmentation](#diffusion-augmentation)
+  - [Explaining the classifier](#explaining-the-classifier)
+- [Reproducing](#reproducing)
+- [Repository layout](#repository-layout)
+- [Results](#results)
+  - [Baselines: which class is hardest](#baselines-which-class-is-hardest)
+  - [Diffusion augmentation](#diffusion-augmentation-1)
+  - [Where the classifier looks](#where-the-classifier-looks)
+  - [Counterfactuals](#counterfactuals)
+- [Conclusions and limitations](#conclusions-and-limitations)
+- [References](#references)
 
-- **Meningioma is the weak class.** In 5-fold cross-validation, meningioma recall is 84%, against 96–97% for glioma and pituitary. Its errors split almost evenly between the other two classes.
-- **Generation strength mattered more than targeting.** At img2img strength 0.5, many synthetic images lost their tumor but kept their label, and every strategy scored below standard augmentation. Removing those images, or lowering the strength to 0.3, recovered performance. Only untargeted generation at 0.3 scored above the baseline (0.946 vs 0.936 macro-F1, p = 0.07). No setting improved meningioma recall.
-- **The classifiers use more than the tumor.** Only 3–7% of Grad-CAM energy falls inside the tumor mask. Accuracy drops on sagittal slices (86% vs 97% coronal for EfficientNet-B0). Counterfactual edits limited to the tumor flip the prediction far less often than unconstrained edits.
+## Background
 
-All numbers are on the validation split, averaged over 5 seeds unless stated otherwise. The 508-slice test split is held out for final evaluation.
+**The task.** Each input is one 2D slice from a contrast-enhanced T1-weighted MRI scan. The model must say which of three tumor types it shows:
+
+- **Meningioma** grows from the membranes that surround the brain.
+- **Glioma** grows from glial cells inside the brain tissue.
+- **Pituitary tumors** grow in the pituitary gland at the base of the skull.
+
+The three types are treated differently, so telling them apart matters. They can look alike on a single slice, especially when the tumor is small or sits near the edge of the brain.
+
+**Data augmentation** means training on modified copies of the training images so the model sees more variety. Standard augmentation uses simple transforms: flips, small rotations, brightness changes. These transforms cannot create new tumor appearances.
+
+**Diffusion models** are generative models trained to remove noise from images. To produce a new image, they start from noise and denoise it step by step, guided by a text prompt. In *image-to-image* mode, the starting point is a real image with only part of the noise added. The result is a new image that stays close to the original. A *strength* parameter between 0 and 1 controls how much of the original is redrawn.
+
+**Counterfactual explanations** ask what minimal change to an input would change the model's prediction. If editing only the tumor is enough to change "meningioma" to "glioma", the model is relying on the tumor. If the model only changes its answer when the rest of the scan changes too, it is relying on context outside the tumor.
+
+## Research questions
+
+1. **Augmentation.** Standard augmentation does not help every class equally. Does diffusion-generated data, aimed at the class and the specific images the classifier gets wrong, help more?
+2. **Explanation.** When a diffusion model may only edit pixels inside the tumor mask, can it still flip the classifier's prediction? Or does the classifier depend on anatomy outside the tumor?
+
+## Data
+
+We use the Figshare brain tumor dataset (Cheng et al., version 8): 3,064 slices from 233 patients. Every slice has a tumor mask outlining the tumor.
+
+| Split | Slices | Meningioma / Glioma / Pituitary |
+|---|---:|---|
+| Train | 2,193 | 537 / 1,010 / 646 |
+| Validation | 363 | 66 / 153 / 144 |
+| Test | 508 | 105 / 263 / 140 |
+
+The split is by patient, not by slice. Neighbouring slices from one scan are nearly identical, so a slice-level split would let the model see near-copies of its test images during training. Validation is used for every model choice. The test split is held out for the final evaluation.
+
+Each slice's intensities are clipped to its 0.5–99.5 percentile range. Slices are resized to 256 px for classifiers and 512 px for the diffusion model. Download steps, checksums and the split procedure are in [`splits/README.md`](splits/README.md).
 
 ## Method
 
-| Stage | What we do |
-|---|---|
-| Data | Per-image 0.5–99.5 percentile intensity clipping; slices resized to 256 px for classifiers and 512 px for the generator. Patient-grouped train / validation / test split (2,193 / 363 / 508) with the test split locked. Details in [`splits/README.md`](splits/README.md). |
-| Baselines | ResNet-18, ImageNet-pretrained. **B0** has no augmentation. **B1** uses standard augmentation: flips, ±15° rotation, small shift and scale, brightness and contrast. 5 seeds each, plus 5-fold cross-validation on the training split for out-of-fold error analysis. |
-| Generator | Stable Diffusion 1.5 with a rank-16 LoRA (3.2M trainable parameters), fine-tuned on training slices only. Weights are in [`models/lora_sd15_figshare_r16/`](models/lora_sd15_figshare_r16/). |
-| Augmentation | Image-to-image generation: noise a real training slice up to strength *s*, then denoise it with a class prompt. The synthetic slice inherits the source's label. |
-| Explanation | Grad-CAM, accuracy by imaging plane, and classifier-guided counterfactuals in unconstrained and tumor-mask-constrained modes, with an independent EfficientNet-B0 ensemble as judge. |
+### Baseline classifiers and error analysis
 
-### Augmentation strategies
+We train an ImageNet-pretrained ResNet-18 in two settings, each with 5 random seeds:
 
-Each strategy adds the same 1,100 synthetic images to the training split.
+- **B0** uses no augmentation.
+- **B1** uses standard augmentation: horizontal flip, ±15° rotation, small shift and scale, brightness and contrast.
 
-| | Strategy | Images (men / gli / pit) | Misclassified sources |
-|---|---|---|---:|
-| **E1** | Untargeted: equal per class, random sources | 368 / 366 / 366 | 8% |
-| **E2** | Class-targeted: in proportion to each class's CV error rate | 774 / 179 / 147 | 13% |
-| **E3** | Hard-image: E2's class split, sources weighted by 1 − p(true class) | 774 / 179 / 147 | 65% |
+Models are compared by **macro-F1**, the average of per-class F1 scores. It gives each tumor type equal weight even though glioma has twice as many slices as meningioma.
 
-Each strategy was run three ways: at strength 0.5; at 0.5 with a tumor-contrast filter; and at strength 0.3. The filter compares mean intensity inside the tumor mask with an 8-pixel ring around it, and drops a synthetic image if it keeps less than half of its source's contrast.
-
-## Results
+To find which errors to target, we run 5-fold cross-validation of B1 on the training split. We keep the *out-of-fold* predictions, so every training slice is scored by a model that never trained on it. These predictions give a per-class error rate and a per-image probability of being wrong, which decide how synthetic images are allocated.
 
 ### Diffusion augmentation
 
-![Validation macro-F1 for all augmentation settings](docs/figures/augmentation_results.png)
+**Generator.** Stable Diffusion 1.5, fine-tuned on training slices only with a rank-16 LoRA adapter. LoRA trains a small set of added weights (3.2M parameters) and leaves the original model frozen. The prompt is "a contrast-enhanced T1-weighted brain MRI slice showing a {class} tumor". Weights are in [`models/lora_sd15_figshare_r16/`](models/lora_sd15_figshare_r16/).
 
-| Setting | Strength 0.5 | 0.5, filtered | Strength 0.3 |
-|---|---:|---:|---:|
-| E1 untargeted | 0.916 ± 0.012 | 0.932 ± 0.007 | **0.946 ± 0.007** |
-| E2 class-targeted | 0.920 ± 0.009 | 0.928 ± 0.011 | 0.934 ± 0.005 |
-| E3 hard-image | 0.925 ± 0.007 | 0.933 ± 0.008 | 0.918 ± 0.008 |
+**Generation.** Each synthetic image is made in image-to-image mode from one real training slice. The image keeps that slice's label.
 
-Baselines: B0 0.920 ± 0.015, B1 0.936 ± 0.007.
+**Strategies.** Every strategy adds the same 1,100 synthetic images, so any difference comes from *which* images are generated, not how many.
 
-About 30% of the strength-0.5 images failed the contrast filter, glioma most often. Filtering brought E1 and E3 back to about 0.93. That fits the explanation that faded tumors acted as label noise. It is not proof, because filtering also shrinks each set to about 780 images.
+| | Strategy | Images (men / gli / pit) | Sources the model misclassified |
+|---|---|---|---:|
+| **E1** | Untargeted: equal per class, random source slices | 368 / 366 / 366 | 8% |
+| **E2** | Class-targeted: in proportion to each class's CV error rate | 774 / 179 / 147 | 13% |
+| **E3** | Hard-image: E2's class split, with sources weighted by 1 − p(true class) | 774 / 179 / 147 | 65% |
 
-E1 at strength 0.3 is the only setting above B1 (Welch's t-test, p = 0.07). It was selected from ten settings on one validation set, so it needs confirmation by cross-validation, and against a control that adds the same number of plain copies of real slices.
+**Settings.** Each strategy is run three ways:
 
-**Strength 0.3**: synthetic slices stay close to their source, and the tumor is preserved.
+- at strength 0.5;
+- at strength 0.5 with a tumor-contrast filter;
+- at strength 0.3.
 
-![Source and synthetic pairs at strength 0.3](docs/figures/synthetic_s03.png)
+The filter measures how visible the tumor is: the difference in mean intensity inside the tumor mask and in an 8-pixel ring around it. A synthetic image is dropped if it keeps less than half of its source's contrast. The point is to remove images whose tumor faded during generation but which still carry a tumor label.
 
-**Strength 0.5**: more of the image is redrawn, and in some slices the tumor fades or changes shape.
+### Explaining the classifier
 
-![Source and synthetic pairs at strength 0.5](docs/figures/synthetic_s05.png)
-
-### Where the classifier looks
-
-![Grad-CAM on validation slices; cyan outlines the tumor mask](results/gradcam_B1_seed0/gradcam_grid.png)
-
-| Model | Grad-CAM energy inside tumor | Pointing game |
-|---|---:|---:|
-| B1 ResNet-18 | 3.4% (95% CI 2.3–4.5) | 11.3% |
-| B1 EfficientNet-B0, 5 seeds | 7.2% (95% CI 4.5–10.1) | 13.5% |
-
-| Plane | Slices | ResNet-18 | EfficientNet-B0 (5 seeds) |
-|---|---:|---:|---:|
-| Axial | 116 | 94.8% | 95.7 ± 0.9% |
-| Coronal | 123 | 96.8% | 97.4 ± 0.7% |
-| Sagittal | 124 | 91.1% | 86.3 ± 0.6% |
-
-These are observational measures. They show where activation falls and where errors cluster; they do not show which pixels cause a prediction.
-
-### Counterfactuals
-
-![Meningioma-to-glioma counterfactuals, unconstrained and constrained to the tumor mask](docs/figures/counterfactuals.png)
-
-Columns: original, unconstrained edit, tumor-constrained edit, pixel difference of the constrained edit, dilated tumor mask.
-
-| Direction | Mode | B1 flip rate | Judge flip rate | FID ↓ |
-|---|---|---:|---:|---:|
-| Men → Gli | Unconstrained | 100% | 100% | 149.4 |
-| Men → Gli | Constrained | 60% | 30% | 32.5 |
-| Gli → Men | Unconstrained | 100% | 95% | 148.7 |
-| Gli → Men | Constrained | 45% | 40% | 29.9 |
-| Men → Pit | Unconstrained | 85% | 15% | 151.0 |
-| Men → Pit | Constrained | 15% | 5% | 33.8 |
-| Pit → Men | Unconstrained | 100% | 65% | 162.5 |
-| Pit → Men | Constrained | 30% | 5% | 44.8 |
-
-20 validation slices per direction. Unconstrained edits nearly always flip B1 but change anatomy outside the tumor. Edits restricted to the tumor flip it far less often while keeping the rest of the scan intact. Constrained edits involving pituitary rarely convince the independent judge (5% in both directions).
+- **Grad-CAM** highlights the image regions that most influence the predicted class. We measure how much of that signal falls inside the tumor mask.
+- **Imaging plane.** Each validation slice is labelled axial, coronal or sagittal, and we compare accuracy across planes.
+- **Counterfactuals.** Starting from a validation slice, the LoRA diffusion model regenerates it toward a target class, and B1's gradients steer each step toward flipping B1's prediction. There are two modes. *Unconstrained* may change any pixel. *Tumor-constrained* may only change pixels inside a slightly enlarged tumor mask; the rest of the scan is reset to the original at every step. An independent EfficientNet-B0 ensemble checks whether a flip also fools a second model. FID measures how realistic the edited images are.
 
 ## Reproducing
 
@@ -105,7 +105,7 @@ Columns: original, unconstrained edit, tumor-constrained edit, pixel difference 
 pip install -r requirements.txt
 ```
 
-Download the dataset and check it as described in [`splits/README.md`](splits/README.md). Then:
+Download and check the dataset as described in [`splits/README.md`](splits/README.md). Then:
 
 ```bash
 # 1. Preprocess once (images + masks): 256 px for classifiers, 512 px for diffusion
@@ -134,7 +134,7 @@ python scripts/counterfactual.py --cache cache/cache_512.npz --ckpt runs/<B1_run
     --judge_ckpt runs/<EffNet_run>/best.pt --lora_dir models/lora --out results/cf_men_to_gli
 ```
 
-Strategies for `make_synthetic_plan.py` are `untargeted` (E1), `ca_budget` (E2) and `ca_hard` (E3). Checkpoints are selected on validation macro-F1. Only `scripts/evaluate.py --split test` touches the test split. Each script's `--help` lists its options.
+The strategies for `make_synthetic_plan.py` are `untargeted` (E1), `ca_budget` (E2) and `ca_hard` (E3). Checkpoints are selected on validation macro-F1. Only `scripts/evaluate.py --split test` touches the test split. Each script's `--help` lists its options.
 
 ## Repository layout
 
@@ -147,11 +147,103 @@ results/     Grad-CAM, orientation and counterfactual-overlap outputs
 docs/        figures used in this README
 ```
 
-## Data and references
+## Results
 
-- J. Cheng. *Brain Tumor Dataset*, Figshare 1512427, version 8.
-- Trabucco et al. *Effective Data Augmentation with Diffusion Models*, arXiv:2302.07944.
-- Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models*, ICLR 2022.
-- Selvaraju et al. *Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization*, ICCV 2017.
+All numbers are on the validation split, as mean ± standard deviation over 5 seeds unless stated otherwise.
 
-The dataset is used under its source terms. This repository does not include MRI images, except as figures.
+### Baselines: which class is hardest
+
+| | Macro-F1 | Meningioma recall | Glioma recall | Pituitary recall |
+|---|---:|---:|---:|---:|
+| B0, no augmentation | 0.920 ± 0.015 | 0.927 | 0.898 | 0.971 |
+| B1, standard augmentation | 0.936 ± 0.007 | 0.927 | 0.942 | 0.954 |
+
+Standard augmentation raises macro-F1, but almost all of the gain is in glioma. Meningioma recall does not change.
+
+Cross-validation on the training split shows the same weakness more clearly. Rows are the true class, columns the predicted class, pooled over the 5 folds:
+
+| True \ Predicted | Meningioma | Glioma | Pituitary | Recall |
+|---|---:|---:|---:|---:|
+| Meningioma (537) | **450** | 45 | 42 | 83.8% |
+| Glioma (1,010) | 32 | **972** | 6 | 96.2% |
+| Pituitary (646) | 15 | 5 | **626** | 96.9% |
+
+Meningioma is misclassified four to five times as often as the other classes, and its errors split evenly between glioma and pituitary. Glioma and pituitary are rarely confused with each other. This is why the targeted strategies E2 and E3 give most of their budget to meningioma.
+
+### Diffusion augmentation
+
+![Validation macro-F1 for all augmentation settings](docs/figures/augmentation_results.png)
+
+| Setting | Strength 0.5 | 0.5, filtered | Strength 0.3 |
+|---|---:|---:|---:|
+| E1 untargeted | 0.916 ± 0.012 | 0.932 ± 0.007 | **0.946 ± 0.007** |
+| E2 class-targeted | 0.920 ± 0.009 | 0.928 ± 0.011 | 0.934 ± 0.005 |
+| E3 hard-image | 0.925 ± 0.007 | 0.933 ± 0.008 | 0.918 ± 0.008 |
+
+For comparison, B1 scores 0.936 ± 0.007.
+
+**At strength 0.5, every strategy scored below B1.** Meningioma recall also fell, to 0.87–0.89, despite 774 extra meningioma images in E2 and E3. About 30% of these synthetic images failed the contrast filter, glioma most often. Filtering brought E1 and E3 back to about 0.93. That fits the explanation that faded tumors acted as label noise. It is not proof, because filtering also shrinks each set to about 780 images.
+
+**At strength 0.3, untargeted E1 is the only setting above B1** (0.946 vs 0.936, Welch's t-test p = 0.07). Targeting made results worse at this strength: E3 scored lowest of the three. No setting improved meningioma recall over B1.
+
+**Strength 0.3**: the synthetic slice stays close to its source, and the tumor is preserved.
+
+![Source and synthetic pairs at strength 0.3](docs/figures/synthetic_s03.png)
+
+**Strength 0.5**: more of the image is redrawn, and in some slices the tumor fades or changes shape.
+
+![Source and synthetic pairs at strength 0.5](docs/figures/synthetic_s05.png)
+
+### Where the classifier looks
+
+![Grad-CAM on validation slices; cyan outlines the tumor mask](results/gradcam_B1_seed0/gradcam_grid.png)
+
+| Model | Grad-CAM energy inside tumor | Pointing game |
+|---|---:|---:|
+| B1 ResNet-18 | 3.4% (95% CI 2.3–4.5) | 11.3% |
+| B1 EfficientNet-B0, 5 seeds | 7.2% (95% CI 4.5–10.1) | 13.5% |
+
+Only a small share of Grad-CAM's signal falls inside the tumor. The pointing game counts how often the single strongest point lies inside the tumor, and that happens in only 11–14% of slices.
+
+| Plane | Slices | ResNet-18 | EfficientNet-B0 (5 seeds) |
+|---|---:|---:|---:|
+| Axial | 116 | 94.8% | 95.7 ± 0.9% |
+| Coronal | 123 | 96.8% | 97.4 ± 0.7% |
+| Sagittal | 124 | 91.1% | 86.3 ± 0.6% |
+
+Both models are least accurate on sagittal slices; EfficientNet-B0 drops 11 points from coronal to sagittal. All three classes are spread fairly evenly across planes, so plane alone does not reveal the class.
+
+### Counterfactuals
+
+![Meningioma-to-glioma counterfactuals, unconstrained and constrained to the tumor mask](docs/figures/counterfactuals.png)
+
+The columns are: original, unconstrained edit, tumor-constrained edit, pixel difference of the constrained edit, and dilated tumor mask.
+
+| Direction | Mode | B1 flip rate | Judge flip rate | FID ↓ |
+|---|---|---:|---:|---:|
+| Men → Gli | Unconstrained | 100% | 100% | 149.4 |
+| Men → Gli | Constrained | 60% | 30% | 32.5 |
+| Gli → Men | Unconstrained | 100% | 95% | 148.7 |
+| Gli → Men | Constrained | 45% | 40% | 29.9 |
+| Men → Pit | Unconstrained | 85% | 15% | 151.0 |
+| Men → Pit | Constrained | 15% | 5% | 33.8 |
+| Pit → Men | Unconstrained | 100% | 65% | 162.5 |
+| Pit → Men | Constrained | 30% | 5% | 44.8 |
+
+Each direction uses 20 validation slices. Unconstrained edits nearly always flip B1, but they also change the skull, orbits and healthy tissue. Edits restricted to the tumor flip B1 in only 15–60% of cases, while keeping the scan far more realistic (FID 30–45 vs 149–163). Constrained edits involving pituitary rarely convince the independent judge (5% in both directions).
+
+## Conclusions and limitations
+
+- **Image fidelity mattered more than targeting.** Diffusion augmentation hurt when the generated images lost their tumor. Once the tumors were preserved, it was roughly on par with standard augmentation. Aiming the images at the weakest class or the hardest slices did not improve meningioma recall.
+- **The classifiers use more than the tumor.** Low Grad-CAM overlap with the tumor, weaker accuracy on sagittal slices, and low flip rates for tumor-only edits all point the same way. These measures are observational; they do not establish which pixels cause a prediction.
+- **The best augmentation result is not yet confirmed.** E1 at strength 0.3 was selected from ten settings on one validation set, and its gain has p = 0.07. It still needs cross-validation, and a comparison with a control that adds the same number of plain copies of real slices.
+- **Known data issue.** A perceptual-hash audit found 4 near-duplicate slice pairs that cross splits. They should be resolved before the final test evaluation.
+
+## References
+
+- J. Cheng. *Brain Tumor Dataset*. Figshare, article 1512427, version 8.
+- B. Trabucco et al. *Effective Data Augmentation with Diffusion Models*. arXiv:2302.07944.
+- E. Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022.
+- R. Selvaraju et al. *Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization*. ICCV 2017.
+
+The dataset is used under its source terms. This repository contains no MRI images, apart from the figures.
