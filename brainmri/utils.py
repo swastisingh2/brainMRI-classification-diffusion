@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import csv
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
 import os
 import random
 import subprocess
@@ -74,28 +78,31 @@ def code_version() -> str:
 
 
 def append_registry(path: Path, row: dict):
-    """Append one line per finished run to a shared CSV. File lock makes parallel jobs safe.
-
-    If a new run has columns the file does not have yet (e.g. 'n_synthetic' added in Phase 2), the header
-    is extended and older rows get blanks, so the registry never silently drops information.
-    The whole file is rewritten while holding an exclusive lock, so two jobs finishing at the same moment
-    cannot interleave their writes.
-    """
+    """Append one line per finished run to a shared CSV. File lock makes parallel jobs safe."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+", newline="") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)  # wait until no other process is writing
-        f.seek(0)
-        old = list(csv.DictReader(f))
-        header = list(old[0]) if old else []
-        header += [k for k in row if k not in header]  # new columns are added, old rows get blanks
-        f.seek(0)
-        f.truncate()
-        w = csv.DictWriter(f, fieldnames=header, restval="")
-        w.writeheader()
-        w.writerows(old + [row])
-        f.flush()
-        fcntl.flock(f, fcntl.LOCK_UN)
+        if fcntl is not None:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        else:
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+        try:
+            f.seek(0)
+            old = list(csv.DictReader(f))
+            header = list(old[0]) if old else []
+            header += [k for k in row if k not in header]
+            f.seek(0)
+            f.truncate()
+            w = csv.DictWriter(f, fieldnames=header, restval="")
+            w.writeheader()
+            w.writerows(old + [row])
+            f.flush()
+        finally:
+            if fcntl is not None:
+                fcntl.flock(f, fcntl.LOCK_UN)
+            else:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def slurm_job_id() -> str:
