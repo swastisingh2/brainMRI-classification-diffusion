@@ -1,0 +1,206 @@
+{
+  "distribution": [
+    {
+      "class_name": "meningioma",
+      "n": 66,
+      "axial_count": 18,
+      "axial_share": 0.2727,
+      "coronal_count": 19,
+      "coronal_share": 0.2879,
+      "sagittal_count": 29,
+      "sagittal_share": 0.4394
+    },
+    {
+      "class_name": "glioma",
+      "n": 153,
+      "axial_count": 54,
+      "axial_share": 0.3529,
+      "coronal_count": 52,
+      "coronal_share": 0.3399,
+      "sagittal_count": 47,
+      "sagittal_share": 0.3072
+    },
+    {
+      "class_name": "pituitary",
+      "n": 144,
+      "axial_count": 44,
+      "axial_share": 0.3056,
+      "coronal_count": 52,
+      "coronal_share": 0.3611,
+      "sagittal_count": 48,
+      "sagittal_share": 0.3333
+    },
+    {
+      "class_name": "total",
+      "n": 363,
+      "axial_count": 116,
+      "axial_share": 0.3196,
+      "coronal_count": 123,
+      "coronal_share": 0.3388,
+      "sagittal_count": 124,
+      "sagittal_share": 0.3416
+    }
+  ],
+  "accuracy_summary": [
+    {
+      "orientation": "overall",
+      "class_name": "all",
+      "n": 363,
+      "n_runs": 5,
+      "accuracy_mean": 0.9306,
+      "accuracy_std": 0.0012,
+      "accuracy_min": 0.9284,
+      "accuracy_max": 0.9311
+    },
+    {
+      "orientation": "overall",
+      "class_name": "meningioma",
+      "n": 66,
+      "n_runs": 5,
+      "accuracy_mean": 0.9121,
+      "accuracy_std": 0.0249,
+      "accuracy_min": 0.8939,
+      "accuracy_max": 0.9545
+    },
+    {
+      "orientation": "overall",
+      "class_name": "glioma",
+      "n": 153,
+      "n_runs": 5,
+      "accuracy_mean": 0.9294,
+      "accuracy_std": 0.0163,
+      "accuracy_min": 0.902,
+      "accuracy_max": 0.9412
+    },
+    {
+      "orientation": "overall",
+      "class_name": "pituitary",
+      "n": 144,
+      "n_runs": 5,
+      "accuracy_mean": 0.9403,
+      "accuracy_std": 0.0038,
+      "accuracy_min": 0.9375,
+      "accuracy_max": 0.9444
+    },
+    {
+      "orientation": "axial",
+      "class_name": "all",
+      "n": 116,
+      "n_runs": 5,
+      "accuracy_mean": 0.9569,
+      "accuracy_std": 0.0086,
+      "accuracy_min": 0.9483,
+      "accuracy_max": 0.9655
+    },
+    {
+      "orientation": "axial",
+      "class_name": "meningioma",
+      "n": 18,
+      "n_runs": 5,
+      "accuracy_mean": 0.9333,
+      "accuracy_std": 0.0248,
+      "accuracy_min": 0.8889,
+      "accuracy_max": 0.9444
+    },
+    {
+      "orientation": "axial",
+      "class_name": "glioma",
+      "n": 54,
+      "n_runs": 5,
+      "accuracy_mean": 0.9704,
+      "accuracy_std": 0.0166,
+      "accuracy_min": 0.9444,
+      "accuracy_max": 0.9815
+    },
+    {
+      "orientation": "axial",
+      "class_name": "pituitary",
+      "n": 44,
+      "n_runs": 5,
+      "accuracy_mean": 0.95,
+      "accuracy_std": 0.019,
+      "accuracy_min": 0.9318,
+      "accuracy_max": 0.9773
+    },
+    {
+      "orientation": "coronal",
+      "class_name": "all",
+      "n": 123,
+      "n_runs": 5,
+      "accuracy_mean": 0.974,
+      "accuracy_std": 0.0068,
+      "accuracy_min": 0.9675,
+      "accuracy_max": 0.9837
+    },
+    {
+      "orientation": "coronal",
+      "class_name": "meningioma",
+      "n": 19,
+      "n_runs": 5,
+      "accuracy_mean": 1.0,
+      "accuracy_std": 0.0,
+      "accuracy_min": 1.0,
+      "accuracy_max": 1.0
+    },
+    {
+      "orientation": "coronal",
+      "class_name": "glioma",
+      "n": 52,
+      "n_runs": 5,
+      "accuracy_mean": 0.9385,
+      "accuracy_std": 0.0161,
+      "accuracy_min": 0.9231,
+      "accuracy_max": 0.9615
+    },
+    {
+      "orientation": "coronal",
+      "class_name": "pituitary",
+      "n": 52,
+      "n_runs": 5,
+      "accuracy_mean": 1.0,
+      "accuracy_std": 0.0,
+      "accuracy_min": 1.0,
+      "accuracy_max": 1.0
+    },
+    {
+      "orientation": "sagittal",
+      "class_name": "all",
+      "n": 124,
+      "n_runs": 5,
+      "accuracy_mean": 0.8629,
+      "accuracy_std": 0.0057,
+      "accuracy_min": 0.8548,
+      "accuracy_max": 0.871
+    },
+    {
+      "orientation": "sagittal",
+      "class_name": "meningioma",
+      "n": 29,
+      "n_runs": 5,
+      "accuracy_mean": 0.8414,
+      "accuracy_std": 0.0523,
+      "accuracy_min": 0.7931,
+      "accuracy_max": 0.931
+    },
+    {
+      "orientation": "sagittal",
+      "class_name": "glioma",
+      "n": 47,
+      "n_runs": 5,
+      "accuracy_mean": 0.8723,
+      "accuracy_std": 0.0261,
+      "accuracy_min": 0.8298,
+      "accuracy_max": 0.8936
+    },
+    {
+      "orientation": "sagittal",
+      "class_name": "pituitary",
+      "n": 48,
+      "n_runs": 5,
+      "accuracy_mean": 0.8667,
+      "accuracy_std": 0.0114,
+      "accuracy_min": 0.8542,
+      "accuracy_max": 0.875
+    }
+  ]
+}

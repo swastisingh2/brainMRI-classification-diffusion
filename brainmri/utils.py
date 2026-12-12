@@ -6,11 +6,11 @@ try:
     import fcntl
 except ImportError:
     fcntl = None
-    import msvcrt
 import os
 import random
 import subprocess
 from pathlib import Path
+import msvcrt
 
 import numpy as np
 import torch

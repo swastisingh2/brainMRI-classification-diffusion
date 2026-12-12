@@ -1,0 +1,5 @@
+run,orientation,n,accuracy
+B1_standard_resnet18_seed0_20261128-184551,overall,363,0.9421
+B1_standard_resnet18_seed0_20261128-184551,axial,116,0.9483
+B1_standard_resnet18_seed0_20261128-184551,coronal,123,0.9675
+B1_standard_resnet18_seed0_20261128-184551,sagittal,124,0.9113

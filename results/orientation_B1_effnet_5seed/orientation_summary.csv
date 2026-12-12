@@ -1,0 +1,17 @@
+orientation,class_name,n,n_runs,accuracy_mean,accuracy_std,accuracy_min,accuracy_max
+overall,all,363,5,0.9306,0.0012,0.9284,0.9311
+overall,meningioma,66,5,0.9121,0.0249,0.8939,0.9545
+overall,glioma,153,5,0.9294,0.0163,0.902,0.9412
+overall,pituitary,144,5,0.9403,0.0038,0.9375,0.9444
+axial,all,116,5,0.9569,0.0086,0.9483,0.9655
+axial,meningioma,18,5,0.9333,0.0248,0.8889,0.9444
+axial,glioma,54,5,0.9704,0.0166,0.9444,0.9815
+axial,pituitary,44,5,0.95,0.019,0.9318,0.9773
+coronal,all,123,5,0.974,0.0068,0.9675,0.9837
+coronal,meningioma,19,5,1.0,0.0,1.0,1.0
+coronal,glioma,52,5,0.9385,0.0161,0.9231,0.9615
+coronal,pituitary,52,5,1.0,0.0,1.0,1.0
+sagittal,all,124,5,0.8629,0.0057,0.8548,0.871
+sagittal,meningioma,29,5,0.8414,0.0523,0.7931,0.931
+sagittal,glioma,47,5,0.8723,0.0261,0.8298,0.8936
+sagittal,pituitary,48,5,0.8667,0.0114,0.8542,0.875
