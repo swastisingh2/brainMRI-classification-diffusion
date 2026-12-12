@@ -2,7 +2,7 @@
 
 Swasti Singh, Khoa Ngoc Le, Raymond Wang, Sivaganesh Balaganesh
 
-Convolutional networks classify brain tumor MRI slices with high overall accuracy. That single number can hide two problems: the model may keep confusing one tumor type with another, and it may base its decisions on parts of the image other than the tumor. This repository studies both problems. We use a diffusion model to generate extra training images aimed at the classifier's mistakes. We then use the same diffusion model to edit tumors and see what the classifier actually responds to.
+Convolutional networks classify brain tumor MRI slices with high overall accuracy. That single number can hide two problems: the model may keep confusing one tumor type with another, and it may base its decisions on parts of the image other than the tumor. This repository studies both problems. We use a diffusion model to generate extra training images aimed at the classifier's mistakes. We then use the same diffusion model to edit tumors and probe what changes the classifier's prediction.
 
 ## Contents
 
@@ -39,7 +39,7 @@ The three types are treated differently, so telling them apart matters. They can
 
 **Diffusion models** are generative models trained to remove noise from images. To produce a new image, they start from noise and denoise it step by step, guided by a text prompt. In *image-to-image* mode, the starting point is a real image with only part of the noise added. The result is a new image that stays close to the original. A *strength* parameter between 0 and 1 controls how much of the original is redrawn.
 
-**Counterfactual explanations** ask what minimal change to an input would change the model's prediction. If editing only the tumor is enough to change "meningioma" to "glioma", the model is relying on the tumor. If the model only changes its answer when the rest of the scan changes too, it is relying on context outside the tumor.
+**Counterfactual explanations** test whether an edit to an input changes the model's prediction. Comparing tumor-only edits with unrestricted edits helps probe whether information outside the tumor contributes to a prediction. A successful or failed edit alone does not establish which pixels caused the original decision.
 
 ## Research questions
 
@@ -97,7 +97,7 @@ The filter measures how visible the tumor is: the difference in mean intensity i
 
 ### Explaining the classifier
 
-- **Grad-CAM** highlights the image regions that most influence the predicted class. We measure how much of that signal falls inside the tumor mask.
+- **Grad-CAM** estimates which image regions contribute to the predicted-class logit. We measure how much of the resulting heatmap falls inside the tumor mask. For five-seed EfficientNet results, each checkpoint's map targets its own predicted class before the maps are averaged; if checkpoints disagree, the average combines different class targets.
 - **Imaging plane.** Each validation slice is labelled axial, coronal or sagittal, and we compare accuracy across planes.
 - **Counterfactuals.** Starting from a validation slice, the LoRA diffusion model regenerates it toward a target class, and B1's gradients steer each step toward flipping B1's prediction. There are two modes. *Unconstrained* may change any pixel. *Tumor-constrained* may only change pixels inside a slightly enlarged tumor mask; the rest of the scan is reset to the original at every step. An independent EfficientNet-B0 ensemble checks whether a flip also fools a second model. FID measures how realistic the edited images are.
 
@@ -133,15 +133,19 @@ python scripts/train_classifier.py --cache cache/cache_256.npz --out_root runs -
 
 # 5. Explanations
 python scripts/gradcam.py --cache cache/cache_256.npz --ckpts runs/<B1_run>/best.pt --out results/gradcam_B1
+python scripts/orientation_eval.py --orientations splits/val_orientations.csv \
+    --preds results/<B1_run>/predictions_val.csv --out results/orientation_B1
 python scripts/counterfactual.py --cache cache/cache_512.npz --ckpt runs/<B1_run>/best.pt \
     --judge_ckpt runs/<EffNet_run>/best.pt --lora_dir models/lora --out results/cf_men_to_gli
 
 # 6. Final test evaluation
 python scripts/evaluate.py --cache cache/cache_256.npz --ckpt runs/<run_name>/best.pt --split test \
     --out results/final_test/<run_name>
+python scripts/compare_gradcam_cf.py --cf_npz results/cf_men_to_gli/counterfactuals_constrained.npz \
+    --gradcam_npz results/gradcam_B1/gradcam_maps.npz --out results/cf_overlap_men_to_gli
 ```
 
-The strategies for `make_synthetic_plan.py` are `untargeted` (E1), `ca_budget` (E2) and `ca_hard` (E3). Checkpoints are selected on validation macro-F1. Only `scripts/evaluate.py --split test` touches the test split. Each script's `--help` lists its options.
+The strategies for `make_synthetic_plan.py` are `untargeted` (E1), `ca_budget` (E2) and `ca_hard` (E3). Checkpoints are selected on validation macro-F1. The Grad-CAM and counterfactual-overlap commands require local checkpoints and generated arrays; only selected summaries and figures are committed. The final test evaluation uses `scripts/evaluate.py --split test` after model selection is frozen. Each script's `--help` lists its options.
 
 ## Repository layout
 
@@ -156,7 +160,7 @@ docs/        figures used in this README
 
 ## Results
 
-Validation numbers are reported first, followed by the locked test evaluation and data leakage audit. All classification metrics are mean ± standard deviation over 5 seeds unless stated otherwise.
+Unless stated otherwise, classifier metrics below use the validation split and are reported as mean ± standard deviation over five seeds. The cross-validation confusion matrix instead pools out-of-fold predictions from the training split; the Grad-CAM ResNet-18 result uses one seed, and counterfactual results use selected validation slices.
 
 ### Baselines: which class is hardest
 
@@ -226,12 +230,12 @@ On unseen patients, B1 scores 4.7 macro-F1 points above B0 (0.938 vs 0.891) and 
 
 ![Grad-CAM on validation slices; cyan outlines the tumor mask](results/gradcam_B1_seed0/gradcam_grid.png)
 
-| Model | Grad-CAM energy inside tumor | Pointing game |
-|---|---:|---:|
-| B1 ResNet-18 | 3.4% (95% CI 2.3–4.5) | 11.3% |
-| B1 EfficientNet-B0, 5 seeds | 7.2% (95% CI 4.5–10.1) | 13.5% |
+| Model | Grad-CAM energy inside tumor (95% CI) | Pointing game (95% CI) | Top-10% IoU |
+|---|---:|---:|---:|
+| B1 ResNet-18, seed 0 | 3.35% (2.31–4.46) | 11.29% (5.54–18.07) | 0.0901 |
+| B1 EfficientNet-B0, 5 seeds | 7.16% (4.50–10.07) | 13.50% (6.32–22.19) | 0.0930 |
 
-Only a small share of Grad-CAM's signal falls inside the tumor. The pointing game counts how often the single strongest point lies inside the tumor, and that happens in only 11–14% of slices.
+Only a small share of Grad-CAM's signal falls inside the annotated tumor. The pointing game counts how often the single strongest point lies inside the tumor, and that happens in only 11–14% of slices. These are localization measures, not proof that the tumor is ignored or that non-tumor pixels causally determine the prediction. Tumor masks can cover a small fraction of the image, so a mask-area baseline would help interpret the percentages.
 
 | Plane | Slices | ResNet-18 | EfficientNet-B0 (5 seeds) |
 |---|---:|---:|---:|
@@ -239,7 +243,7 @@ Only a small share of Grad-CAM's signal falls inside the tumor. The pointing gam
 | Coronal | 123 | 96.8% | 97.4 ± 0.7% |
 | Sagittal | 124 | 91.1% | 86.3 ± 0.6% |
 
-Both models are least accurate on sagittal slices; EfficientNet-B0 drops 11 points from coronal to sagittal. All three classes are spread fairly evenly across planes, so plane alone does not reveal the class.
+Both models are least accurate on sagittal slices; EfficientNet-B0 drops 11.1 percentage points from coronal to sagittal. All three classes occur in every plane, but their distributions are not identical: 44% of meningioma validation slices are sagittal. Plane labels were assigned by visual review rather than scanner metadata, and this observational comparison does not prove why the gap occurs.
 
 ### Counterfactuals
 
@@ -270,9 +274,9 @@ We computed 64-bit `pHash` and `dHash` fingerprints on the preprocessed 256 px g
 ## Conclusions and limitations
 
 - **Image fidelity mattered more than targeting.** Diffusion augmentation hurt when the generated images lost their tumor. Once the tumors were preserved, it was roughly on par with standard augmentation. Aiming the images at the weakest class or the hardest slices did not improve meningioma recall.
-- **Validation gains did not transfer to test.** E1 at strength 0.3 was 0.9 points ahead of B1 on validation (p = 0.07), but finished 0.2 points behind B1 on the held-out test set (0.936 vs 0.938), while contrast-filtered E1f tied B1 (0.938). None of the diffusion augmentation settings improved on standard augmentation on unseen patients.
-- **The classifiers use more than the tumor.** Low Grad-CAM overlap with the tumor, weaker accuracy on sagittal slices, and low flip rates for tumor-only edits all point the same way. These measures are observational; they do not establish which pixels cause a prediction.
-- **Single-dataset evaluation.** Because the external Kaggle dataset had heavy Figshare overlap, missing patient IDs, and known label noise, final evaluation is limited to the 31 held-out patients in Figshare v8.
+- **The classifiers may rely on surrounding context.** Low Grad-CAM overlap with the tumor, weaker accuracy on sagittal slices, and low flip rates for tumor-only edits motivate that concern. These measures do not establish which pixels cause a prediction.
+- **The best augmentation result is not yet confirmed.** E1 at strength 0.3 was selected from ten settings on one validation set, and its gain has p = 0.07. It still needs cross-validation, and a comparison with a control that adds the same number of plain copies of real slices.
+- **Known data issue.** A perceptual-hash audit found 4 near-duplicate slice pairs that cross splits. The supplied splits remain provisional; do not treat a test result on them as fully leakage-free until those pairs are resolved and affected experiments are rerun where necessary.
 
 ## References
 

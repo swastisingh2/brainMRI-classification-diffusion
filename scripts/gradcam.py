@@ -2,7 +2,9 @@
 
 Supports one or multiple checkpoints (e.g., all 5 B1 seeds). When multiple checkpoints are given,
 per-image heatmaps and predicted probabilities are averaged across seeds, and both ensemble and
-per-checkpoint summary stats (with patient-group bootstrap 95% CIs) are saved.
+per-checkpoint summary stats (with patient-group bootstrap 95% CIs) are saved. In predicted-class
+mode, each checkpoint uses its own prediction as the Grad-CAM target before averaging; disagreeing
+checkpoints can therefore contribute maps for different classes.
 
 Outputs in --out:
     gradcam_per_image.csv    per-slice localization metrics & predictions
@@ -62,7 +64,7 @@ def parse_args():
     p.add_argument("--split", choices=["val", "train", "test"], default="val")
     p.add_argument("--allow_test", action="store_true", help="required to evaluate on --split test")
     p.add_argument("--target_mode", choices=["predicted", "true"], default="predicted",
-                   help="differentiate the predicted class or the ground-truth class logit")
+                   help="differentiate each checkpoint's predicted class or the ground-truth class logit")
     p.add_argument("--dilate_px", type=int, default=0, help="optional tumor mask dilation (pixels at cache size)")
     p.add_argument("--top_frac", type=float, default=0.10, help="top pixel share for IoU with tumor mask")
     p.add_argument("--batch_size", type=int, default=32)
@@ -238,6 +240,7 @@ def main():
                 "model": cfg["model"],
                 "seed": cfg["seed"],
                 "accuracy": round(float((preds_c == labels).mean()), 4),
+                "correct": preds_c == labels,
                 "mask_share": sh_c,
                 "pointing_game": pg_c,
                 "iou_top10_mask": io_c,
@@ -303,7 +306,7 @@ def main():
                 summarize_subset(
                     f"ckpt:{rec['run_label']}",
                     np.ones(len(idx), dtype=bool),
-                    correct,
+                    rec["correct"],
                     rec["mask_share"],
                     rec["pointing_game"],
                     rec["iou_top10_mask"],
@@ -312,7 +315,6 @@ def main():
                     a.seed,
                 )
             )
-            summary_rows[-1]["accuracy"] = rec["accuracy"]
 
     fieldnames = list(summary_rows[0])
     with open(a.out / "gradcam_summary.csv", "w", newline="", encoding="utf-8") as f:

@@ -3,8 +3,8 @@
 Bridges Person 2 (Grad-CAM) and Person 1 (scripts/counterfactual.py). Accepts one or more
 counterfactuals_<mode>.npz files produced by scripts/counterfactual.py and either:
   --gradcam_npz   precomputed gradcam_maps.npz from scripts/gradcam.py, OR
-  --ckpts         one or more classifier best.pt checkpoints to compute Grad-CAM directly on
-                  the counterfactuals' orig_images at their exact resolution (e.g. 512px).
+  --ckpts         one or more classifier best.pt checkpoints to compute predicted-class
+                  Grad-CAM directly on the counterfactuals' orig_images (e.g. 512px).
 
 Outputs in --out:
     iou_per_image.csv          per-image IoUs, energy shares inside mask, and Spearman correlation
@@ -57,8 +57,6 @@ def parse_args():
     p.add_argument("--gradcam_npz", type=Path, default=None, help="precomputed gradcam_maps.npz")
     p.add_argument("--ckpts", type=Path, nargs="*", default=[], help="classifier best.pt checkpoint(s)")
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--target_mode", choices=["predicted", "true"], default="predicted",
-                   help="used when --ckpts is passed (requires --labels_from_cache or uses predicted)")
     p.add_argument("--top_frac", type=float, default=0.10, help="top pixel share for IoU (default 0.10 = 10%%)")
     p.add_argument("--dilate_px", type=int, default=0, help="optional tumor mask dilation")
     p.add_argument("--batch_size", type=int, default=16)
@@ -84,7 +82,10 @@ def load_or_compute_gradcams(
     n, h, w = orig_images.shape
     if gradcam_npz is not None:
         g = np.load(gradcam_npz, allow_pickle=False)
-        pos = {str(pth): i for i, pth in enumerate(g["paths"].astype(str))}
+        saved_paths = g["paths"].astype(str)
+        pos = {str(pth): i for i, pth in enumerate(saved_paths)}
+        if len(pos) != len(saved_paths):
+            raise ValueError(f"{gradcam_npz} contains duplicate image paths; map alignment is ambiguous")
         missing = [str(p) for p in paths if str(p) not in pos]
         if missing:
             raise RuntimeError(f"{gradcam_npz} is missing {len(missing)} counterfactual paths, e.g. {missing[:3]}")
@@ -161,8 +162,8 @@ def save_grid(records: list[dict], out_path: Path, top_frac: float):
 
 def main():
     a = parse_args()
-    if a.gradcam_npz is None and not a.ckpts:
-        raise SystemExit("Provide either --gradcam_npz or --ckpts.")
+    if (a.gradcam_npz is None) == (not a.ckpts):
+        raise SystemExit("Provide exactly one Grad-CAM source: --gradcam_npz or --ckpts.")
 
     device = pick_device(a.min_gpu_gb)
     a.out.mkdir(parents=True, exist_ok=True)

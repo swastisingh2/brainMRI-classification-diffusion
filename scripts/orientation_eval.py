@@ -45,7 +45,7 @@ def parse_args():
 
 
 def load_orientations(path: Path) -> tuple[dict[str, dict], list[str]]:
-    """Read orientation CSV; return mapping relative_path -> row and sorted list of orientations present."""
+    """Read orientation CSV, rejecting ambiguous or invalid labels."""
     by_path = {}
     oris = set()
     with open(path, newline="", encoding="utf-8") as f:
@@ -53,15 +53,53 @@ def load_orientations(path: Path) -> tuple[dict[str, dict], list[str]]:
             ori = r.get("orientation", "").strip().lower()
             if not ori:
                 continue
-            by_path[r["relative_path"]] = {
-                "relative_path": r["relative_path"],
-                "label": int(r["label"]),
+            rel = r["relative_path"]
+            if ori not in MAIN_ORIENTATIONS:
+                raise ValueError(f"Unknown orientation {ori!r} for {rel}")
+            if rel in by_path:
+                raise ValueError(f"Duplicate orientation label for {rel}")
+            label = int(r["label"])
+            if not 0 <= label < len(CLASS_NAMES) or CLASS_NAMES[label] != r["class_name"]:
+                raise ValueError(f"Class label mismatch for {rel}")
+            by_path[rel] = {
+                "relative_path": rel,
+                "label": label,
                 "class_name": r["class_name"],
                 "orientation": ori,
             }
             oris.add(ori)
     ordered = [o for o in MAIN_ORIENTATIONS if o in oris] + sorted(oris - set(MAIN_ORIENTATIONS))
     return by_path, ordered
+
+
+def join_predictions(pred_path: Path, by_path: dict[str, dict]) -> list[dict]:
+    """Join one validation prediction file without silently dropping or duplicating slices."""
+    with open(pred_path, newline="", encoding="utf-8") as f:
+        pred_rows = list(csv.DictReader(f))
+    joined = []
+    seen = set()
+    for r in pred_rows:
+        rel = r["relative_path"]
+        if rel in seen:
+            raise ValueError(f"{pred_path} contains a duplicate prediction for {rel}")
+        seen.add(rel)
+        info = by_path.get(rel)
+        if info is None:
+            raise ValueError(f"{pred_path} contains a path absent from the orientation file: {rel}")
+        label, pred, correct = int(r["label"]), int(r["pred"]), int(r["correct"])
+        if label != info["label"] or correct != int(label == pred):
+            raise ValueError(f"{pred_path} has inconsistent label or correctness for {rel}")
+        joined.append(
+            {
+                "orientation": info["orientation"],
+                "class_name": info["class_name"],
+                "correct": correct,
+            }
+        )
+    missing = set(by_path) - seen
+    if missing:
+        raise ValueError(f"{pred_path} is missing {len(missing)} labeled slices, e.g. {sorted(missing)[:3]}")
+    return joined
 
 
 def build_distribution(by_path: dict[str, dict], orientations: list[str]) -> list[dict]:
@@ -145,22 +183,7 @@ def main():
 
     for pred_path in a.preds:
         run_name = pred_path.parent.name
-        with open(pred_path, newline="", encoding="utf-8") as f:
-            pred_rows = list(csv.DictReader(f))
-        joined = []
-        for r in pred_rows:
-            info = by_path.get(r["relative_path"])
-            if info is None:
-                continue
-            joined.append(
-                {
-                    "orientation": info["orientation"],
-                    "class_name": info["class_name"],
-                    "correct": int(r["correct"]),
-                }
-            )
-        if not joined:
-            raise RuntimeError(f"{pred_path} has no overlapping paths with {a.orientations}")
+        joined = join_predictions(pred_path, by_path)
 
         for ori in ["overall"] + orientations:
             sub_ori = joined if ori == "overall" else [x for x in joined if x["orientation"] == ori]

@@ -9,3 +9,10 @@ matplotlib
 tqdm
 pyyaml
 scipy
+torchmetrics[image]  # FID / KID in scripts/synthetic_quality.py
+imagehash            # perceptual hashes in scripts/audit_duplicates.py
+Pillow               # image loading in scripts/audit_duplicates.py
+diffusers            # Stable Diffusion generation and counterfactuals
+transformers         # CLIP text encoder and tokenizer for LoRA training
+peft                 # LoRA adapter training
+accelerate           # diffusers model loading and training support
