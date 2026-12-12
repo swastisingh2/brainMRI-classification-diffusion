@@ -48,4 +48,4 @@ To regenerate the splits (not needed for normal use):
 python scripts/create_splits.py splits/input_manifest.csv --out reproduced_splits --seed 42
 ```
 
-`split_metadata.json` records the input fingerprints. `CHECKSUMS.sha256` covers repository files, not MRI contents.
+`split_metadata.json` records the input fingerprints. The root `CHECKSUMS.sha256` is an archival checksum list for the original split handoff, not a current manifest of the whole repository or the MRI contents.

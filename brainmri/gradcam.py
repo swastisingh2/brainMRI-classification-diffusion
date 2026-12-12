@@ -126,7 +126,7 @@ def pointing_game_hit(cam: np.ndarray, mask: np.ndarray) -> int:
 
 
 def top_fraction_mask(score_map: np.ndarray, top_frac: float = 0.10) -> np.ndarray:
-    """Select the top `top_frac` pixels among positive entries (handles sparse zero-heavy maps safely).
+    """Select up to `top_frac` of all image pixels, ranked among positive entries.
 
     In mask-constrained counterfactuals, >90% of pixels may be exactly 0. A naive quantile >= 0.0
     would select the whole background; restricting candidates to positive entries avoids that failure.
